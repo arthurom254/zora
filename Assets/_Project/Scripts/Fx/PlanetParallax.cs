@@ -24,7 +24,13 @@ namespace Slingtone
         [Serializable]
         public class Layer
         {
+            [Tooltip("Just a label for the inspector (filled from the child's name).")]
+            public string label;
             public RectTransform target;
+            [Tooltip("Untick to keep this planet from ever rotating (it still moves, bobs and leans).")]
+            public bool allowRotation = true;
+            [Tooltip("Speed of this planet's run / return drift, relative to the others (1 = normal).")]
+            [Range(0.1f, 4f)] public float speed = 1f;
             [Tooltip("Distance from the camera. Bigger = nearer = moves further and faster.")]
             [Range(0.2f, 3f)] public float depth = 1f;
             [Tooltip("Direction of the run drift (screen space). Does not need to be normalised.")]
@@ -35,7 +41,7 @@ namespace Slingtone
             public float pointerShift = 35f;
             public float bobAmplitude = 6f;
             public float bobSpeed = 0.6f;
-            [Tooltip("Degrees per second.")]
+            [Tooltip("Degrees per second (ignored when Allow Rotation is off).")]
             public float spinSpeed = 2f;
             [Range(0f, 0.1f)] public float breathe = 0.015f;
 
@@ -56,12 +62,19 @@ namespace Slingtone
 
         [Header("Run")]
         [Tooltip("Seconds a depth-1 planet needs to reach the end of its drift at multiplier 1.")]
-        public float runSeconds = 9f;
+        public float runSeconds = 4.5f;
         [Tooltip("Seconds a depth-1 planet needs to come home when betting opens.")]
-        public float returnSeconds = 1.6f;
+        public float returnSeconds = 0.9f;
         public float maxMultiplier = 25f;
         [Tooltip("Extra speed at maxMultiplier (1 = none).")]
-        public float maxSpeedBoost = 3f;
+        public float maxSpeedBoost = 4f;
+
+        [Tooltip("Global speed of every planet's drift on top of the per-planet value. 1 = normal, 2 = twice as fast.")]
+        [Range(0.2f, 4f)] public float speedScale = 1.5f;
+        [Tooltip("Scales how far planets drift during a run.")]
+        [Range(0.3f, 3f)] public float distanceScale = 1.3f;
+        [Tooltip("Scales every planet's idle bob speed.")]
+        [Range(0.2f, 4f)] public float bobSpeedScale = 1.5f;
 
         [Header("Crash")]
         public float crashKick = 40f;
@@ -85,7 +98,19 @@ namespace Slingtone
         public void RebuildLayersFromChildren()
         {
             layers.Clear();
-            Setup();
+            if (panel == null) panel = (RectTransform)transform;
+            AutoBuildLayers();
+            if (Application.isPlaying) Setup();
+        }
+
+        // In the editor, fill the list as soon as the component is inspected so every planet shows up with its own
+        // settings (Allow Rotation, Speed, ...) and can be tuned without pressing play.
+        private void OnValidate()
+        {
+            if (layers == null) layers = new List<Layer>();
+            if (layers.Count > 0) return;
+            if (panel == null) panel = transform as RectTransform;
+            if (panel != null) AutoBuildLayers();
         }
 
         private void Setup()
@@ -132,6 +157,7 @@ namespace Slingtone
                 float angle = (-135f + Mathf.Sin(i * 2.1f) * 30f) * Mathf.Deg2Rad;
                 layers.Add(new Layer
                 {
+                    label = rt.name,
                     target = rt,
                     depth = Mathf.Lerp(0.5f, 1.6f, near),
                     runDirection = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)),
@@ -142,10 +168,10 @@ namespace Slingtone
             }
         }
 
-        private static float AutoDistance(Layer l)
+        private float AutoDistance(Layer l)
         {
             float size = Mathf.Max(l.target.rect.width, l.target.rect.height);
-            return (size * 0.55f + 80f) * l.depth;
+            return (size * 0.55f + 80f) * l.depth * distanceScale;
         }
 
         private void Update()
@@ -164,17 +190,18 @@ namespace Slingtone
             foreach (Layer l in layers)
             {
                 float d = Mathf.Max(0.2f, l.depth);
+                float rate = d * Mathf.Max(0.1f, l.speed) * speedScale;
 
                 switch (status)
                 {
                     case GameStatusEnum.Running:
-                        l.progress = Mathf.MoveTowards(l.progress, 1f, dt * d * boost / Mathf.Max(0.1f, runSeconds));
+                        l.progress = Mathf.MoveTowards(l.progress, 1f, dt * rate * boost / Mathf.Max(0.1f, runSeconds));
                         break;
                     case GameStatusEnum.Crash:
                         if (statusChanged) l.kick = l.runDirection.normalized * (crashKick * d);
                         break;
                     default: // Betting / Next: come home
-                        l.progress = Mathf.MoveTowards(l.progress, 0f, dt * d / Mathf.Max(0.1f, returnSeconds));
+                        l.progress = Mathf.MoveTowards(l.progress, 0f, dt * rate / Mathf.Max(0.1f, returnSeconds));
                         break;
                 }
 
@@ -183,12 +210,13 @@ namespace Slingtone
                 float eased = 1f - (1f - l.progress) * (1f - l.progress); // ease-out: fast start, settles
                 Vector2 run = l.runDirection.normalized * (l.resolvedDistance * eased);
                 Vector2 lean = _pointer * (l.pointerShift * d);
-                float ang = t * l.bobSpeed + l.phase;
+                float ang = t * l.bobSpeed * bobSpeedScale + l.phase;
                 Vector2 bob = new Vector2(Mathf.Cos(ang * 0.8f), Mathf.Sin(ang)) * l.bobAmplitude;
 
                 l.target.anchoredPosition = l.homePos + run + l.kick + lean + bob;
 
-                l.spin += l.spinSpeed * (status == GameStatusEnum.Running ? boost : 1f) * dt;
+                if (l.allowRotation)
+                    l.spin += l.spinSpeed * (status == GameStatusEnum.Running ? boost : 1f) * dt;
                 l.target.localRotation = Quaternion.Euler(0f, 0f, l.homeRot + l.spin);
                 l.target.localScale = l.homeScale * (1f + l.breathe * Mathf.Sin(t * 0.9f + l.phase));
             }

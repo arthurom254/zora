@@ -13,7 +13,7 @@ Assets/
       Core/                 MonoSingleton, GameConfig (live server config + round state), ServerConfig, Numeric
       Domain/               Player, enums, LiveBetRules, PlayLevelLadder   (no Unity dependencies)
       State/                StateManager - the seats, one event per change
-      Auth/                 TokenVault -> Windows DPAPI-encrypted token.dat, login.txt logout switch, legacy migration
+      Auth/                 TokenVault -> DPAPI-encrypted token in Windows Credential Manager, login.txt logout switch, legacy migration
       Net/                  AviatorWebSocketClient, OutgoingMessages (wire format), PlainMessage, ServerMessages
       Mouse/                ManyMouseManager (native DLL), MouseCommandHandler (click / wheel -> commands)
       Ui/Panels/            per-seat panels: PlayerStatusUIGenerator, PlayerPanelView/Builder, HeaderAnimator,
@@ -43,19 +43,20 @@ step (10, 20, 50, 100, 200, 500), stops at the ends.**
 
 ## Token storage and login
 
-Files live in the log directory (`%LocalAppData%\..\LocalLow\atom\slingtone`):
+The device JWT is encrypted with Windows DPAPI and the encrypted bytes are stored in the Windows Credential Manager
+(entry `Slingtone/DeviceToken`). No token file is written. The log directory
+(`%LocalAppData%\..\LocalLow\atom\slingtone`) holds only:
 
-- `token.dat` - the device JWT, encrypted with Windows DPAPI (current Windows user only).
 - `login.txt` - the "logged in" switch. Its content is a random number 1-14000 (just to be non-empty).
 
 Startup order:
-1. A token in an old file (`log.txt` / `start.log`) is decrypted, moved into `token.dat`, `login.txt` is created, and the
+1. A token in an old file (`log.txt` / `start.log`) is decrypted, moved into the Credential Manager, `login.txt` is created, and the
    old file is deleted (token-only file) or redacted (a log with other content). The user stays logged in.
-2. Otherwise, if `login.txt` exists, the token is decrypted from `token.dat`.
-3. Otherwise the stored token is wiped and the game connects without a token, so the server issues new credentials.
+2. Otherwise, if `login.txt` exists, the token is decrypted from the Credential Manager.
+3. Otherwise the stored credential is wiped and the game connects without a token, so the server issues new credentials.
 
-Every `tokenUpdated` event is encrypted into `token.dat` and creates `login.txt` if missing.
-**Log out by deleting `login.txt`.** Tokens from the earlier Credential Manager build are imported once automatically.
+Every `tokenUpdated` event is encrypted into the Credential Manager and creates `login.txt` if missing.
+**Log out by deleting `login.txt`.** Plain-text entries from the earlier Credential Manager build are re-encrypted automatically on first load.
 
 ## Animation architecture (why the old UI got stuck)
 
@@ -68,3 +69,24 @@ chase a goal. Starting a new animation only changes a goal, so nothing can be le
 
 `AviatorWebSocketClient.TrackGameId`: `_stateChanged` is never cleared, so the "new game id without a state frame" recovery
 (`ClearReceived`) cannot fire. Left unchanged on purpose; fix only after confirming the server protocol.
+
+## Styling the live bet chip
+
+The chip's whole look is data: `Assets/_Project/Resources/LiveBetPromptStyle.asset` (type `LiveBetPromptStyle`). It is
+loaded automatically; to use a different one, create it via *Assets > Create > Slingtone > Live Bet Prompt Style* and drag it
+onto `PlayerStatusUIGenerator > Live Bet Chip > Live Bet Style`.
+
+Three faces - **Prompt** (join), **Pending** (joining...), **Live** (own multiplier) - each with:
+`Background` sprite + tint + material, `Overlay` sprite (border / shine), `Icon`, and title / subtitle `Format`, font, TMP material
+preset, size, style, colour and outline. Texts accept `{level}` `{odd}` `{stake}` `{multiplier}`. Shared settings: size, position,
+padding, fade / colour-blend time, pop-in scale. The code that builds the chip is `PlayerPanelBuilder.BuildLivePrompt`; the behaviour
+is `LiveBetPrompt`.
+
+The chip is hidden (and a join is refused by `LiveBetRules`) when: the seat is not idle or already played this round (bet / win /
+lose), a black hole is running, the round is not running, the odd is at `max_live_odd`, or the balance is below the play level.
+
+## Planets
+
+`PlanetParallax` (on the `planets` object) lists every planet as a layer. Per planet: **Allow Rotation** (untick = never rotates),
+**Speed**, Depth, Run Direction / Distance, Pointer Shift, Bob, Spin Speed. Globals: Run Seconds, Return Seconds, **Speed Scale**,
+Distance Scale, Bob Speed Scale. The plane hides while the betting counter shows (`PlaneCurveMover > Hide During Betting`).

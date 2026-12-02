@@ -40,6 +40,12 @@ namespace Slingtone
 
         public bool DeviceConnected;
 
+        /// <summary>
+        /// True once this seat has bet, won or lost in the current round. Cleared when the next betting phase opens
+        /// (<see cref="StateManager.BeginRound"/>). Keeps a seat that already won from being offered a live bet.
+        /// </summary>
+        public bool playedThisRound;
+
         // ---- Live bet (joining a round that is already running) ----
 
         /// <summary>A live_bet request was sent and the server has not answered yet.</summary>

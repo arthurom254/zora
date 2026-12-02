@@ -56,6 +56,7 @@ namespace Slingtone
             switch (state)
             {
                 case GameStatusEnum.Betting:
+                    StateManager.BeginRound();
                     StateManager.SetAllBetsToIdle();
                     ShowBettingUI();
                     StartBettingCountdown();

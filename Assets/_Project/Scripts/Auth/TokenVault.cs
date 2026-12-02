@@ -8,8 +8,8 @@ namespace Slingtone
     ///
     /// Startup order (<see cref="TryLoad"/>):
     ///   1. A token left in an old plain/obfuscated file (log.txt, start.log) is decrypted, moved into the
-    ///      DPAPI-encrypted store, login.txt is created and the old file is deleted - the user stays logged in.
-    ///   2. Otherwise, if login.txt exists, the token is decrypted from the DPAPI store.
+    ///      Windows Credential Manager (DPAPI-encrypted), login.txt is created and the old file is deleted - the user stays logged in.
+    ///   2. Otherwise, if login.txt exists, the token is decrypted from the Credential Manager.
     ///   3. Otherwise (login.txt missing = the user logged out, or a fresh install) the stored token is wiped and
     ///      the game connects without one, which makes the server issue new credentials (TokenUpdated).
     ///
@@ -37,13 +37,6 @@ namespace Slingtone
 
             // 1. Upgrade path: a token still sitting in an old file.
             if (LegacyTokenMigrator.TryMigrate(Store, out token))
-            {
-                LoginMarker.EnsureCreated();
-                return true;
-            }
-
-            // 1b. Upgrade path: a token an earlier build put in the Credential Manager.
-            if (LegacyCredentialImporter.TryImport(Store, out token))
             {
                 LoginMarker.EnsureCreated();
                 return true;
@@ -109,9 +102,9 @@ namespace Slingtone
         private static ITokenStore CreateDefaultStore()
         {
     #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            return new DpapiTokenStore(AuthPaths.EncryptedTokenFile);
+            return new WindowsCredentialStore();
     #else
-            Debug.LogWarning("[Auth] No DPAPI on this platform - using the obfuscated dev fallback.");
+            Debug.LogWarning("[Auth] No Credential Manager on this platform - using the obfuscated dev fallback.");
             return new ObfuscatedFileTokenStore(AuthPaths.DevTokenFile);
     #endif
         }

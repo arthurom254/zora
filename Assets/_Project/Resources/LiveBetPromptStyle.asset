@@ -1,0 +1,113 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11fa2a09b98a4c72974697a1ebedf42d, type: 3}
+  m_Name: LiveBetPromptStyle
+  m_EditorClassIdentifier: Assembly-CSharp::Slingtone.LiveBetPromptStyle
+  anchorMinX: 0.05
+  anchorMaxX: 0.95
+  height: 54
+  offsetY: 6
+  padding: {x: 10, y: 8, z: 10, w: 2}
+  titleHeightFraction: 0.58
+  fadeSeconds: 0.2
+  colorBlendSeconds: 0.15
+  popFromScale: 0.8
+  prompt:
+    background: {fileID: 21300000, guid: c211cc938c31f7f429d49f22ae203789, type: 3}
+    backgroundType: 0
+    backgroundColor: {r: 1, g: 0.78, b: 0.1, a: 0.95}
+    backgroundMaterial: {fileID: 0}
+    overlay: {fileID: 0}
+    overlayType: 1
+    overlayColor: {r: 0.93725497, g: 0.7294118, b: 0.09411766, a: 1}
+    overlayMaterial: {fileID: 0}
+    icon: {fileID: 21300000, guid: 6cda6215088eba74daff100801a5ad24, type: 3}
+    iconColor: {r: 0.8941177, g: 0.69803923, b: 0.09019608, a: 1}
+    iconSize: 40
+    titleFormat: JOIN LIVE BET
+    titleFont: {fileID: 0}
+    titleMaterial: {fileID: 0}
+    titleSize: 26
+    titleFontStyle: 1
+    titleColor: {r: 1, g: 1, b: 1, a: 1}
+    titleOutlineWidth: 0
+    titleOutlineColor: {r: 1, g: 1, b: 1, a: 1}
+    subtitleFormat: KES {level}  -  click to join
+    subtitleFont: {fileID: 0}
+    subtitleMaterial: {fileID: 0}
+    subtitleSize: 15
+    subtitleFontStyle: 0
+    subtitleColor: {r: 1, g: 1, b: 1, a: 1}
+    subtitleOutlineWidth: 0
+    subtitleOutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    pulseAmount: 0.04
+    pulseSpeed: 6
+  pending:
+    background: {fileID: 21300000, guid: c211cc938c31f7f429d49f22ae203789, type: 3}
+    backgroundType: 0
+    backgroundColor: {r: 0.55, g: 0.6, b: 0.75, a: 0.95}
+    backgroundMaterial: {fileID: 0}
+    overlay: {fileID: 0}
+    overlayType: 1
+    overlayColor: {r: 1, g: 1, b: 1, a: 1}
+    overlayMaterial: {fileID: 0}
+    icon: {fileID: 0}
+    iconColor: {r: 1, g: 1, b: 1, a: 1}
+    iconSize: 40
+    titleFormat: JOINING...
+    titleFont: {fileID: 0}
+    titleMaterial: {fileID: 0}
+    titleSize: 26
+    titleFontStyle: 1
+    titleColor: {r: 1, g: 1, b: 1, a: 1}
+    titleOutlineWidth: 0
+    titleOutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    subtitleFormat: please wait...
+    subtitleFont: {fileID: 0}
+    subtitleMaterial: {fileID: 0}
+    subtitleSize: 15
+    subtitleFontStyle: 0
+    subtitleColor: {r: 1, g: 1, b: 1, a: 1}
+    subtitleOutlineWidth: 0
+    subtitleOutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    pulseAmount: 0
+    pulseSpeed: 6
+  live:
+    background: {fileID: 21300000, guid: c211cc938c31f7f429d49f22ae203789, type: 3}
+    backgroundType: 0
+    backgroundColor: {r: 0.15, g: 0.75, b: 0.4, a: 0.95}
+    backgroundMaterial: {fileID: 0}
+    overlay: {fileID: 0}
+    overlayType: 1
+    overlayColor: {r: 1, g: 1, b: 1, a: 1}
+    overlayMaterial: {fileID: 0}
+    icon: {fileID: 0}
+    iconColor: {r: 1, g: 1, b: 1, a: 1}
+    iconSize: 40
+    titleFormat: +{multiplier}x
+    titleFont: {fileID: 0}
+    titleMaterial: {fileID: 0}
+    titleSize: 26
+    titleFontStyle: 1
+    titleColor: {r: 1, g: 1, b: 1, a: 1}
+    titleOutlineWidth: 0
+    titleOutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    subtitleFormat: LIVE  joined @{odd}x  |  KES {stake}
+    subtitleFont: {fileID: 0}
+    subtitleMaterial: {fileID: 0}
+    subtitleSize: 15
+    subtitleFontStyle: 0
+    subtitleColor: {r: 1, g: 1, b: 1, a: 1}
+    subtitleOutlineWidth: 0
+    subtitleOutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    pulseAmount: 0
+    pulseSpeed: 6

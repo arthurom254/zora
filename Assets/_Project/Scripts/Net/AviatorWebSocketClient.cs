@@ -333,6 +333,7 @@ namespace Slingtone
                     if (PlainMessage.TryMapState(plain.Code, out GameStatusEnum status))
                     {
                         GameConfig.Status = status; // before the event, so handlers see the new state
+                        GameConfig.SetBlackHole(false); // a black hole never outlives the round state it happened in
                         if (status == GameStatusEnum.Betting) GameConfig.SetMultiplier(1f); // new round starts from 1.00x
                         _stateChanged = true;
                         GameStateReceived?.Invoke(status);
@@ -516,6 +517,12 @@ namespace Slingtone
             float gameSpeed = value["game_speed"].Value<float>();
 
             Debug.Log($"{status}, {gameSpeed}, {duration}");
+            RaiseBlackHole(status, gameSpeed, duration);
+        }
+
+        private void RaiseBlackHole(string status, float gameSpeed, float duration)
+        {
+            GameConfig.SetBlackHole(status == "start");
             BlackHoleReceived?.Invoke(status, gameSpeed, duration);
         }
 
@@ -631,7 +638,7 @@ namespace Slingtone
             if (Status != ConnectionStatus.Connected || player == null) return;
 
             LiveBetRules.Eligibility eligibility = LiveBetRules.Evaluate(
-                player, GameConfig.Status, GameConfig.CurrentMultiplier, GameConfig.MaxLiveOdd);
+                player, GameConfig.Status, GameConfig.CurrentMultiplier, GameConfig.MaxLiveOdd, GameConfig.BlackHoleActive);
 
             if (eligibility != LiveBetRules.Eligibility.Eligible)
             {
@@ -676,7 +683,7 @@ namespace Slingtone
             NotifyPlayer?.Invoke("cad540fc-6fd2-4183-935c-70e04854a565", "WON", "100.00");
             BalanceChanged?.Invoke("cad540fc-6fd2-4183-935c-70e04854a565", "150", "WON", true, "100.00");
             yield return new WaitForSeconds(3);
-            BlackHoleReceived?.Invoke("start", 1, 10);
+            RaiseBlackHole("start", 1, 10);
             yield return new WaitForSeconds(9);
             NotifyPlayer?.Invoke("071105e4-b321-4f27-8437-99a3d994071d", "Bonanza", "5000.00");
             JackpotReceived?.Invoke("Bonanza", "KES.5000", 8, "Test Shop 2 Just Won Bonanza of KES.5000");

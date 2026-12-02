@@ -10,7 +10,7 @@ namespace Slingtone
     public static class GameConfig
     {
         /// <summary>Debug builds are blocked by the CI build script.</summary>
-        public static bool DebugMode = false;
+        public static bool DebugMode = true;
 
         public static string DeviceId = "";
         public static string CurrentGameId = "";
@@ -27,6 +27,11 @@ namespace Slingtone
         public static float MaxLiveOdd { get; private set; }
 
         public static bool LiveBettingConfigured => MaxLiveOdd > 0f;
+
+        /// <summary>True while a black hole event is running. Joining a live bet is disabled during it.</summary>
+        public static bool BlackHoleActive { get; private set; }
+
+        public static void SetBlackHole(bool active) => BlackHoleActive = active;
 
         public static event Action<float> MultiplierChanged;
         public static event Action<float> MaxLiveOddChanged;
@@ -53,6 +58,7 @@ namespace Slingtone
             Status = GameStatusEnum.Running;
             CurrentMultiplier = 1f;
             MaxLiveOdd = 0f;
+            BlackHoleActive = false;
             MultiplierChanged = null;
             MaxLiveOddChanged = null;
         }

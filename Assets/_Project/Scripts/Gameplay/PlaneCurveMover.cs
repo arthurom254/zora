@@ -41,7 +41,14 @@ namespace Slingtone
         [Tooltip("Cockpit rattle in UI pixels at high multipliers (0 = none).")]
         [SerializeField] private float rattlePixels = 3f;
 
+        [Header("Betting Phase")]
+        [Tooltip("Hide the plane (and everything parented to it, e.g. its trail) while the 'receiving bets' counter is up.")]
+        [SerializeField] private bool hideDuringBetting = true;
+        [SerializeField] private float fadeSeconds = 0f;
+
         private enum Phase { Waiting, Flying, FlyingOut }
+
+        private CanvasGroup _group;
 
         private RectTransform _rect;
         private AviatorWebSocketClient _server;
@@ -60,6 +67,10 @@ namespace Slingtone
         private void Awake()
         {
             _rect = GetComponent<RectTransform>();
+            _group = GetComponent<CanvasGroup>();
+            if (_group == null) _group = gameObject.AddComponent<CanvasGroup>();
+            _group.interactable = false;
+            _group.blocksRaycasts = false;
         }
 
         private void Start()
@@ -149,6 +160,8 @@ namespace Slingtone
 
         private void Update()
         {
+            UpdateVisibility();
+
             if (startPoint == null || endPoint == null || _paused) return;
 
             switch (_phase)
@@ -156,6 +169,27 @@ namespace Slingtone
                 case Phase.Waiting: UpdateWaiting(); break;
                 case Phase.Flying: UpdateFlying(); break;
                 case Phase.FlyingOut: UpdateFlyOut(); break;
+            }
+        }
+
+        /// <summary>Visible unless the betting counter is showing. A function of the round state, so it cannot stay hidden.</summary>
+        private void UpdateVisibility()
+        {
+            bool shouldBeVisible = !(hideDuringBetting &&
+                                    GameConfig.Status == GameStatusEnum.Betting);
+
+            float goal = shouldBeVisible ? 1f : 0f;
+
+            _group.alpha = Mathf.MoveTowards(
+                _group.alpha,
+                goal,
+                Time.deltaTime / Mathf.Max(0.01f, fadeSeconds)
+            );
+
+            foreach (Transform child in transform)
+            {
+                if (child.gameObject.activeSelf != shouldBeVisible)
+                    child.gameObject.SetActive(shouldBeVisible);
             }
         }
 

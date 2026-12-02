@@ -7,10 +7,11 @@ using System.Text;
 namespace Slingtone
 {
     /// <summary>
-    /// LEGACY: only used by <see cref="LegacyCredentialImporter"/> to carry tokens from earlier builds into DPAPI storage.
     /// Stores the token in the Windows Credential Manager (Control Panel > Credential Manager > Windows
-    /// Credentials). Entries are encrypted by Windows with the current user's logon secret, so other
-    /// Windows users - and anyone just copying the game folder - cannot read them.
+    /// Credentials). The token is first encrypted with DPAPI (<see cref="Dpapi"/>) and the encrypted bytes are what
+    /// the credential holds, so the entry is protected twice and is unreadable to other Windows users and to anyone
+    /// copying the game folder. Entries written as plain text by an earlier build are still read, and are
+    /// re-encrypted in place the first time they are loaded.
     /// </summary>
     public sealed class WindowsCredentialStore : ITokenStore
     {
@@ -29,7 +30,7 @@ namespace Slingtone
         }
 
         public bool IsSecure => true;
-        public string Description => "Windows Credential Manager";
+        public string Description => "Windows Credential Manager (DPAPI-encrypted)";
 
         public bool TryLoad(out string token)
         {
@@ -52,8 +53,16 @@ namespace Slingtone
 
                 bytes = new byte[cred.CredentialBlobSize];
                 Marshal.Copy(cred.CredentialBlob, bytes, 0, bytes.Length);
-                token = Encoding.UTF8.GetString(bytes);
-                return token.Length > 0;
+                token = Decode(bytes);
+                if (string.IsNullOrEmpty(token)) return false;
+
+                // Plain-text entry from an earlier build: encrypt it now so it does not stay readable.
+                if (!LooksEncrypted(bytes))
+                {
+                    try { Save(token); }
+                    catch (Exception) { /* still usable this run; will retry next start */ }
+                }
+                return true;
             }
             finally
             {
@@ -67,7 +76,11 @@ namespace Slingtone
             if (string.IsNullOrEmpty(token))
                 throw new ArgumentException("Token is empty.", nameof(token));
 
-            byte[] blob = Encoding.UTF8.GetBytes(token);
+            byte[] plain = Encoding.UTF8.GetBytes(token);
+            byte[] blob;
+            try { blob = Dpapi.Protect(plain); }
+            finally { Array.Clear(plain, 0, plain.Length); }
+
             if (blob.Length > MaxBlobBytes)
                 throw new InvalidOperationException(
                     $"Token is {blob.Length} bytes; Credential Manager accepts at most {MaxBlobBytes}.");
@@ -101,6 +114,34 @@ namespace Slingtone
                 Marshal.FreeCoTaskMem(userPtr);
             }
         }
+
+        /// <summary>Decrypts a blob; falls back to reading it as plain UTF-8 (entries from the earlier build).</summary>
+        private static string Decode(byte[] blob)
+        {
+            if (LooksEncrypted(blob))
+            {
+                byte[] plain = null;
+                try
+                {
+                    plain = Dpapi.Unprotect(blob);
+                    return Encoding.UTF8.GetString(plain);
+                }
+                catch (Win32Exception)
+                {
+                    return null; // other Windows user / damaged entry: treat as "no token"
+                }
+                finally
+                {
+                    if (plain != null) Array.Clear(plain, 0, plain.Length);
+                }
+            }
+
+            return Encoding.UTF8.GetString(blob);
+        }
+
+        // A DPAPI blob starts with the provider header 01 00 00 00 D0 8C 9D DF ...; a JWT is plain ASCII ("eyJ...").
+        private static bool LooksEncrypted(byte[] blob) =>
+            blob.Length > 4 && blob[0] == 0x01 && blob[1] == 0x00 && blob[2] == 0x00 && blob[3] == 0x00;
 
         public void Delete()
         {

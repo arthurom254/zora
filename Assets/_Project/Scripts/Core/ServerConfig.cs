@@ -13,7 +13,7 @@ namespace Slingtone
     public static class ServerConfig
     {
         public const string ProductionHost = "inbetkenya.org";
-        public const string DefaultDevHost = "127.0.0.1:8000";
+        public const string DefaultDevHost = "inbetkenya.org";
         private const string OverrideFileName = ".zora";
 
         private static string _host;

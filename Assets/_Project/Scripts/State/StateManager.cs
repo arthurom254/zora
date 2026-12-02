@@ -254,6 +254,12 @@ namespace Slingtone
             return count;
         }
 
+        /// <summary>A new betting phase opened: every seat is a fresh participant again.</summary>
+        public static void BeginRound()
+        {
+            for (int i = 0; i < Players.Count; i++) Players[i].playedThisRound = false;
+        }
+
         public static int SetAllBetsToIdle()
         {
             for (int i = 0; i < Players.Count; i++)
@@ -265,6 +271,7 @@ namespace Slingtone
         {
             bool hadLiveBet = player.liveBetActive || player.liveBetPending;
             player.betStatus = status;
+            if (status != PlayerBetStatusEnum.IDLE) player.playedThisRound = true;
 
             // A live bet only exists while the player is BETTING: any other status ends it.
             if (status != PlayerBetStatusEnum.BETTING && hadLiveBet)

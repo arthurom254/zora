@@ -84,7 +84,7 @@ namespace Slingtone
             if (player.liveBetActive && player.betStatus == PlayerBetStatusEnum.BETTING) return LiveBetPromptMode.Live;
             if (player.liveBetPending) return LiveBetPromptMode.Pending;
 
-            return LiveBetRules.CanJoin(player, GameConfig.Status, GameConfig.CurrentMultiplier, GameConfig.MaxLiveOdd)
+            return LiveBetRules.CanJoin(player, GameConfig.Status, GameConfig.CurrentMultiplier, GameConfig.MaxLiveOdd, GameConfig.BlackHoleActive)
                 ? LiveBetPromptMode.Prompt
                 : LiveBetPromptMode.Hidden;
         }
