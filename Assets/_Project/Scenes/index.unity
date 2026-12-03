@@ -5221,10 +5221,10 @@ MonoBehaviour:
     breathe: 0.015
   runSeconds: 15
   returnSeconds: 1
-  maxMultiplier: 25
-  maxSpeedBoost: 3
+  maxMultiplier: 150
+  maxSpeedBoost: 8
+  offscreenMargin: 40
   speedScale: 1.5
-  distanceScale: 1.3
   bobSpeedScale: 1.5
   crashKick: 40
   kickDamping: 3
@@ -5287,7 +5287,7 @@ MonoBehaviour:
   curveSteepness: 1.1
   flyOutTarget: {fileID: 871263447}
   flyOutDuration: 0.3
-  flyOutTumble: 220
+  flyOutTumble: 0
   targetZRotation: -45
   followMultiplier: 0
   multiplierForFullPath: 1.4

@@ -5,18 +5,18 @@ using UnityEngine;
 namespace Slingtone
 {
     /// <summary>
-    /// Gives every child of the planets panel its own parallax motion. Replaces the old PanelSlider, which dragged the
-    /// whole panel as one block.
+    /// Gives every child of the planets panel its own parallax motion.
     ///
-    /// Each planet (a <see cref="Layer"/>) has its own depth, so near planets travel further and faster than far ones:
-    ///   - run:    while the round is running it drifts along its own direction; higher multipliers speed it up
-    ///   - betting: it eases back home (near planets return first)
-    ///   - crash:  it freezes and gets a small kick away from the crash
-    ///   - always: a gentle bob, a slow spin, and a lean toward where the players are pointing (PointerSteer)
+    ///   - run:     each planet drifts along its own direction until it is completely OUT OF SCREEN, then stops there
+    ///   - betting: it comes back home (reset)
+    ///   - crash:   it freezes and gets a small kick away from the crash
+    ///   - always:  planets with Allow Rotation keep spinning (also while drifting / parked off screen)
+    ///   - on screen: gentle bob, breathe and a lean toward the players' pointer (these fade out as the planet leaves,
+    ///                so a parked planet is perfectly still)
+    ///
     /// Everything is computed from (game state, time) each frame, so nothing can get stuck half-way.
-    ///
-    /// Leave <see cref="layers"/> empty to have one layer created per child automatically (depth follows size, so the
-    /// biggest planet is the "nearest"). Right-click the component > "Rebuild Layers From Children" to regenerate.
+    /// The off-screen distance is measured automatically from the canvas size and each planet's size and direction.
+    /// Set a planet's Run Distance above 0 only if you want to override that.
     /// </summary>
     [DisallowMultipleComponent]
     public class PlanetParallax : MonoBehaviour
@@ -31,11 +31,11 @@ namespace Slingtone
             public bool allowRotation = true;
             [Tooltip("Speed of this planet's run / return drift, relative to the others (1 = normal).")]
             [Range(0.1f, 4f)] public float speed = 1f;
-            [Tooltip("Distance from the camera. Bigger = nearer = moves further and faster.")]
+            [Tooltip("Distance from the camera. Bigger = nearer = moves faster.")]
             [Range(0.2f, 3f)] public float depth = 1f;
             [Tooltip("Direction of the run drift (screen space). Does not need to be normalised.")]
             public Vector2 runDirection = new Vector2(-1f, -0.6f);
-            [Tooltip("How far it drifts at the end of a run, in pixels. 0 = automatic from the planet's size and depth.")]
+            [Tooltip("0 = automatic: travel exactly until the planet is fully off screen. Above 0 = fixed distance in pixels.")]
             public float runDistance = 0f;
             [Tooltip("How far it leans toward the players' pointer, in pixels at depth 1.")]
             public float pointerShift = 35f;
@@ -49,7 +49,7 @@ namespace Slingtone
             [NonSerialized] public Vector2 homePos;
             [NonSerialized] public float homeRot;
             [NonSerialized] public Vector3 homeScale;
-            [NonSerialized] public float progress;     // 0 = home, 1 = fully drifted
+            [NonSerialized] public float progress;     // 0 = home, 1 = fully off screen
             [NonSerialized] public Vector2 kick;
             [NonSerialized] public float phase;
             [NonSerialized] public float spin;
@@ -61,18 +61,18 @@ namespace Slingtone
         public List<Layer> layers = new List<Layer>();
 
         [Header("Run")]
-        [Tooltip("Seconds a depth-1 planet needs to reach the end of its drift at multiplier 1.")]
+        [Tooltip("Seconds a depth-1 planet needs to reach its off-screen position at multiplier 1.")]
         public float runSeconds = 4.5f;
         [Tooltip("Seconds a depth-1 planet needs to come home when betting opens.")]
         public float returnSeconds = 0.9f;
         public float maxMultiplier = 25f;
         [Tooltip("Extra speed at maxMultiplier (1 = none).")]
         public float maxSpeedBoost = 4f;
+        [Tooltip("Extra pixels past the screen edge so a planet is fully hidden when parked.")]
+        public float offscreenMargin = 40f;
 
         [Tooltip("Global speed of every planet's drift on top of the per-planet value. 1 = normal, 2 = twice as fast.")]
         [Range(0.2f, 4f)] public float speedScale = 1.5f;
-        [Tooltip("Scales how far planets drift during a run.")]
-        [Range(0.3f, 3f)] public float distanceScale = 1.3f;
         [Tooltip("Scales every planet's idle bob speed.")]
         [Range(0.2f, 4f)] public float bobSpeedScale = 1.5f;
 
@@ -86,6 +86,7 @@ namespace Slingtone
         private GameStatusEnum _lastStatus;
         private Vector2 _pointer;
         private bool _ready;
+        private int _lastScreenW, _lastScreenH;
 
         private void Awake()
         {
@@ -93,6 +94,16 @@ namespace Slingtone
         }
 
         private void Start() => Setup();
+
+        /// <summary>Snap every planet back home immediately (e.g. when you restart a session).</summary>
+        public void ResetNow()
+        {
+            foreach (Layer l in layers)
+            {
+                l.progress = 0f;
+                l.kick = Vector2.zero;
+            }
+        }
 
         [ContextMenu("Rebuild Layers From Children")]
         public void RebuildLayersFromChildren()
@@ -115,7 +126,10 @@ namespace Slingtone
 
         private void Setup()
         {
+            if (panel == null) panel = (RectTransform)transform;
             if (layers.Count == 0) AutoBuildLayers();
+
+            Canvas.ForceUpdateCanvases();
 
             for (int i = layers.Count - 1; i >= 0; i--)
             {
@@ -125,10 +139,13 @@ namespace Slingtone
                 l.homeRot = l.target.localEulerAngles.z;
                 l.homeScale = l.target.localScale;
                 l.phase = i * 1.7f;
-                l.resolvedDistance = l.runDistance > 0f ? l.runDistance : AutoDistance(l);
             }
 
+            ResolveDistances();
+
             _lastStatus = GameConfig.Status;
+            _lastScreenW = Screen.width;
+            _lastScreenH = Screen.height;
             _ready = true;
         }
 
@@ -168,15 +185,69 @@ namespace Slingtone
             }
         }
 
-        private float AutoDistance(Layer l)
+        // Works out, for every planet, how far it must travel along its direction to be completely outside the screen.
+        // Must be called while the planets are at their home positions.
+        private void ResolveDistances()
         {
-            float size = Mathf.Max(l.target.rect.width, l.target.rect.height);
-            return (size * 0.55f + 80f) * l.depth * distanceScale;
+            Canvas canvas = panel.GetComponentInParent<Canvas>();
+            RectTransform canvasRt = canvas != null ? canvas.rootCanvas.transform as RectTransform : null;
+            var corners = new Vector3[4];
+
+            foreach (Layer l in layers)
+            {
+                if (l.target == null) continue;
+
+                if (l.runDistance > 0f) { l.resolvedDistance = l.runDistance; continue; }
+
+                Vector2 dir = l.runDirection.sqrMagnitude > 0.0001f ? l.runDirection.normalized : Vector2.left;
+                Transform parent = l.target.parent;
+
+                // Screen rectangle expressed in the planet's parent space (the space anchoredPosition moves in).
+                float sMinX, sMaxX, sMinY, sMaxY;
+                if (canvasRt != null && parent != null)
+                {
+                    canvasRt.GetWorldCorners(corners);
+                    Vector3 a = parent.InverseTransformPoint(corners[0]);
+                    Vector3 b = parent.InverseTransformPoint(corners[2]);
+                    sMinX = Mathf.Min(a.x, b.x); sMaxX = Mathf.Max(a.x, b.x);
+                    sMinY = Mathf.Min(a.y, b.y); sMaxY = Mathf.Max(a.y, b.y);
+                }
+                else
+                {
+                    sMinX = -Screen.width * 0.5f; sMaxX = Screen.width * 0.5f;
+                    sMinY = -Screen.height * 0.5f; sMaxY = Screen.height * 0.5f;
+                }
+
+                // Planet as a circle (so rotation never matters): centre and radius in parent space.
+                l.target.GetWorldCorners(corners);
+                Vector3 c0 = parent != null ? parent.InverseTransformPoint(corners[0]) : corners[0];
+                Vector3 c2 = parent != null ? parent.InverseTransformPoint(corners[2]) : corners[2];
+                Vector2 centre = (c0 + c2) * 0.5f;
+                float radius = ((Vector2)(c2 - c0)).magnitude * 0.5f + offscreenMargin;
+
+                // Distance until the circle has fully crossed an edge. Whichever edge is reached first wins,
+                // but the planet must be fully past it, so take the smallest value that is valid for an axis.
+                float best = float.MaxValue;
+                if (dir.x < -0.0001f) best = Mathf.Min(best, (centre.x + radius - sMinX) / -dir.x);
+                else if (dir.x > 0.0001f) best = Mathf.Min(best, (sMaxX - (centre.x - radius)) / dir.x);
+                if (dir.y < -0.0001f) best = Mathf.Min(best, (centre.y + radius - sMinY) / -dir.y);
+                else if (dir.y > 0.0001f) best = Mathf.Min(best, (sMaxY - (centre.y - radius)) / dir.y);
+
+                l.resolvedDistance = best == float.MaxValue ? 0f : Mathf.Max(0f, best);
+            }
         }
 
         private void Update()
         {
             if (!_ready) return;
+
+            // Screen size changed (rotation / window resize): re-measure from the home layout.
+            if (Screen.width != _lastScreenW || Screen.height != _lastScreenH)
+            {
+                _lastScreenW = Screen.width;
+                _lastScreenH = Screen.height;
+                RemeasureAtHome();
+            }
 
             float dt = Time.deltaTime;
             GameStatusEnum status = GameConfig.Status;
@@ -195,30 +266,62 @@ namespace Slingtone
                 switch (status)
                 {
                     case GameStatusEnum.Running:
+                        // Moves until progress = 1 (fully off screen) and then simply stays there.
                         l.progress = Mathf.MoveTowards(l.progress, 1f, dt * rate * boost / Mathf.Max(0.1f, runSeconds));
                         break;
                     case GameStatusEnum.Crash:
                         if (statusChanged) l.kick = l.runDirection.normalized * (crashKick * d);
                         break;
-                    default: // Betting / Next: come home
+                    default: // Betting / Next: reset, come home
                         l.progress = Mathf.MoveTowards(l.progress, 0f, dt * rate / Mathf.Max(0.1f, returnSeconds));
                         break;
                 }
 
                 l.kick = Vector2.Lerp(l.kick, Vector2.zero, 1f - Mathf.Exp(-kickDamping * dt));
 
-                float eased = 1f - (1f - l.progress) * (1f - l.progress); // ease-out: fast start, settles
+                // Linear-ish travel with a soft landing at the end so planets don't hit a wall when they park.
+                float p = l.progress;
+                float eased = p < 1f ? 1f - (1f - p) * (1f - p) : 1f;
                 Vector2 run = l.runDirection.normalized * (l.resolvedDistance * eased);
-                Vector2 lean = _pointer * (l.pointerShift * d);
+
+                // Idle motion fades out as the planet leaves, so a parked planet is completely still.
+                float idle = 1f - Mathf.SmoothStep(0f, 1f, p);
+
+                Vector2 lean = _pointer * (l.pointerShift * d) * idle;
                 float ang = t * l.bobSpeed * bobSpeedScale + l.phase;
-                Vector2 bob = new Vector2(Mathf.Cos(ang * 0.8f), Mathf.Sin(ang)) * l.bobAmplitude;
+                Vector2 bob = new Vector2(Mathf.Cos(ang * 0.8f), Mathf.Sin(ang)) * (l.bobAmplitude * idle);
 
                 l.target.anchoredPosition = l.homePos + run + l.kick + lean + bob;
 
+                // Spin whenever allowed, in every state.
                 if (l.allowRotation)
                     l.spin += l.spinSpeed * (status == GameStatusEnum.Running ? boost : 1f) * dt;
                 l.target.localRotation = Quaternion.Euler(0f, 0f, l.homeRot + l.spin);
-                l.target.localScale = l.homeScale * (1f + l.breathe * Mathf.Sin(t * 0.9f + l.phase));
+                l.target.localScale = l.homeScale * (1f + l.breathe * idle * Mathf.Sin(t * 0.9f + l.phase));
+            }
+        }
+
+        private void RemeasureAtHome()
+        {
+            // Put planets at home for one measurement, then restore the current positions next frame automatically.
+            var saved = new List<(Vector2 pos, Quaternion rot, Vector3 scale)>();
+            foreach (Layer l in layers)
+            {
+                if (l.target == null) { saved.Add(default); continue; }
+                saved.Add((l.target.anchoredPosition, l.target.localRotation, l.target.localScale));
+                l.target.anchoredPosition = l.homePos;
+                l.target.localRotation = Quaternion.Euler(0f, 0f, l.homeRot);
+                l.target.localScale = l.homeScale;
+            }
+            Canvas.ForceUpdateCanvases();
+            ResolveDistances();
+            for (int i = 0; i < layers.Count; i++)
+            {
+                Layer l = layers[i];
+                if (l.target == null) continue;
+                l.target.anchoredPosition = saved[i].pos;
+                l.target.localRotation = saved[i].rot;
+                l.target.localScale = saved[i].scale;
             }
         }
 

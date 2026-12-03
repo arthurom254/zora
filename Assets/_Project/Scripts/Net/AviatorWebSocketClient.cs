@@ -651,7 +651,8 @@ namespace Slingtone
             if (!StateManager.BeginLiveBet(player.slot)) return;
 
             StartCoroutine(ReleaseLiveBetIfUnanswered(player.slot));
-            Send(OutgoingMessages.LiveBet(player.playerId, player.playerPlayLevel), "live bet");
+            Send(OutgoingMessages.CashIn(player.playerId, player.playerPlayLevel), "bet");
+            // Send(OutgoingMessages.LiveBet(player.playerId, player.playerPlayLevel), "live bet");
         }
 
         private IEnumerator ReleaseLiveBetIfUnanswered(int slot)
