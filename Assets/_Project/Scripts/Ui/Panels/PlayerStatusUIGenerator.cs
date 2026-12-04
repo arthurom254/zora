@@ -62,6 +62,7 @@ namespace Slingtone
 
         [Header("Responsive Settings")]
         public int maxPlayers = 8;
+        [Tooltip("No longer used. Panel width is now min(max width, window width / count). Kept so existing scene data stays valid.")]
         public float minElementWidth = 180f;
         public float maxElementWidth = 320f;
         public float elementHeight = 160f;
@@ -78,6 +79,13 @@ namespace Slingtone
         public List<GameObject> playerStatusBoxes = new List<GameObject>();
 
         private readonly Dictionary<int, PlayerPanelView> _views = new Dictionary<int, PlayerPanelView>();
+
+        // Layout state
+        private RectTransform _canvasRect;
+        private float _lastCanvasWidth = -1f;
+        private int _lastCount = -1;
+        private bool _layoutDirty = true;
+        private bool _updatingLayout;
 
         // ---- Lifecycle --------------------------------------------------------------------------
 
@@ -119,7 +127,15 @@ namespace Slingtone
 
         private void Update()
         {
-            if (Time.frameCount % 30 == 0) UpdateLayoutSizing();
+            // Only recompute when the window size or the number of panels actually changed.
+            if (_canvasRect == null || horizontalLayoutParent == null) return;
+
+            if (_layoutDirty
+                || !Mathf.Approximately(_canvasRect.rect.width, _lastCanvasWidth)
+                || CountLayoutChildren() != _lastCount)
+            {
+                UpdateLayoutSizing();
+            }
         }
 
         // ---- Public API -------------------------------------------------------------------------
@@ -144,6 +160,7 @@ namespace Slingtone
                 if (box != null) Destroy(box);
             playerStatusBoxes.Clear();
             _views.Clear();
+            _layoutDirty = true;
         }
 
         // ---- Shared look (read by PlayerPanelView) ----------------------------------------------
@@ -273,6 +290,7 @@ namespace Slingtone
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+            _canvasRect = canvas.GetComponent<RectTransform>();
         }
 
         private void SetupHorizontalLayout()
@@ -291,44 +309,67 @@ namespace Slingtone
                 horizontalLayoutParent.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         }
 
-        private void OnRectTransformDimensionsChange() => UpdateLayoutSizing();
+        private void OnRectTransformDimensionsChange() => _layoutDirty = true;
+
+        private int CountLayoutChildren()
+        {
+            if (horizontalLayoutParent == null) return 0;
+
+            int count = 0;
+            foreach (Transform child in horizontalLayoutParent.transform)
+                if (child.gameObject.activeSelf) count++;
+            return count;
+        }
 
         private void UpdateLayoutSizing()
         {
-            if (horizontalLayoutParent == null) return;
+            if (_updatingLayout) return;
+            if (horizontalLayoutParent == null || _canvasRect == null) return;
 
-            int visible = 0;
-            foreach (GameObject box in playerStatusBoxes)
+            _updatingLayout = true;
+            try
             {
-                if (box == null) continue;
-                bool show = visible < maxPlayers;
-                if (box.activeSelf != show) box.SetActive(show);
-                if (show) visible++;
+                int visible = 0;
+                foreach (GameObject box in playerStatusBoxes)
+                {
+                    if (box == null) continue;
+                    bool show = visible < maxPlayers;
+                    if (box.activeSelf != show) box.SetActive(show);
+                    if (show) visible++;
+                }
+
+                int count = Mathf.Clamp(CountLayoutChildren(), 1, maxPlayers);
+
+                float available = _canvasRect.rect.width;
+                var layout = horizontalLayoutParent.GetComponent<HorizontalLayoutGroup>();
+                if (layout != null)
+                {
+                    available -= layout.padding.left + layout.padding.right;
+                    available -= layout.spacing * (count - 1);
+                }
+
+                float cap = count == 1 ? singleChildMaxWidth : maxElementWidth;
+                float width = Mathf.Max(0f, Mathf.Min(cap, available / count));
+
+                foreach (GameObject box in playerStatusBoxes)
+                {
+                    if (box == null || !box.activeSelf) continue;
+                    LayoutElement element = box.GetComponent<LayoutElement>() ?? box.AddComponent<LayoutElement>();
+                    element.minWidth = 0f;
+                    element.preferredWidth = width;
+                    element.flexibleWidth = 0f;
+                    element.preferredHeight = elementHeight;
+                }
+
+                _lastCanvasWidth = _canvasRect.rect.width;
+                _lastCount = CountLayoutChildren();
+                _layoutDirty = false;
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)horizontalLayoutParent.transform);
             }
-
-            var parentRect = horizontalLayoutParent.GetComponent<RectTransform>();
-            if (parentRect == null) return;
-
-            int count = Mathf.Max(1, visible);
-            float available = parentRect.rect.width;
-            var layout = horizontalLayoutParent.GetComponent<HorizontalLayoutGroup>();
-            if (layout != null)
+            finally
             {
-                available -= layout.padding.left + layout.padding.right;
-                if (count > 1) available -= layout.spacing * (count - 1);
-            }
-
-            float width = count == 1
-                ? Mathf.Min(singleChildMaxWidth, available)
-                : Mathf.Clamp(available / count, minElementWidth, maxElementWidth);
-
-            foreach (GameObject box in playerStatusBoxes)
-            {
-                if (box == null || !box.activeSelf) continue;
-                LayoutElement element = box.GetComponent<LayoutElement>() ?? box.AddComponent<LayoutElement>();
-                element.preferredWidth = width;
-                element.preferredHeight = elementHeight;
-                element.flexibleWidth = count == 1 ? 0 : 1;
+                _updatingLayout = false;
             }
         }
     }
